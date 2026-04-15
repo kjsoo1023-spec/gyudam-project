@@ -1,196 +1,98 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Search, Plus, BookOpen, Leaf, Sparkles, Trash2, Sprout } from 'lucide-react';
+import React, { useState } from "react";
+import { motion } from "framer-motion";
+import { Plus } from "lucide-react";
 
-// --- 타입 정의 ---
-interface Word {
-  id: string;
+interface TranslationResult {
   text: string;
-  meaning: string;
-  pronunciation: string;
-  example: string;
-  level: number; // 0: 씨앗 ~ 5: 열매
-  createdAt: number;
+  lang: string; // 결과 언어 코드 (en, ko, ja, zh 등)
 }
 
-export default function WordGrowthApp() {
-  const [words, setWords] = useState<Word[]>([]);
-  const [inputText, setInputText] = useState('');
+export default function Page() {
+  const [inputText, setInputText] = useState("");
+  const [direction, setDirection] = useState("ko-en"); // 기본: 한국어→영어
+  const [result, setResult] = useState<TranslationResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'garden' | 'list'>('garden');
 
-  // 로컬 저장소 로드
-  useEffect(() => {
-    const saved = localStorage.getItem('gyudam-words');
-    if (saved) setWords(JSON.parse(saved));
-  }, []);
-
-  // 로컬 저장소 저장
-  useEffect(() => {
-    localStorage.setItem('gyudam-words', JSON.stringify(words));
-  }, [words]);
-
-  // AI 단어 분석 (Gemini 호출 모사 및 로직)
-  const handleAddWord = async () => {
+  const handleTranslate = async () => {
     if (!inputText.trim()) return;
     setIsLoading(true);
-  
+
     try {
-      const { analyzeWord } = await import('@/lib/gemini');
-      const aiData = await analyzeWord(inputText);
-  
-      const newWord: Word = {
-        id: Date.now().toString(),
-        text: inputText,
-        meaning: aiData.meaning,
-        pronunciation: aiData.pronunciation,
-        example: aiData.example,
-        level: 0,
-        createdAt: Date.now(),
-      };
-  
-      setWords([newWord, ...words]);
-      setInputText('');
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: inputText, direction }),
+      });
+
+      const data = await res.json();
+      setResult({ text: data.translated, lang: data.lang });
     } catch (error) {
-      console.error("AI 분석 실패:", error);
+      console.error("번역 실패:", error);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const deleteWord = (id: string) => {
-    setWords(words.filter(w => w.id !== id));
-  };
-
-  const evolveWord = (id: string) => {
-    setWords(words.map(w => 
-      w.id === id ? { ...w, level: Math.min(w.level + 1, 5) } : w
-    ));
-  };
-
   return (
-    <div className="min-h-screen bg-[#FDFCF0] text-[#4A4543] p-4 md:p-8 font-sans">
-      {/* 헤더 */}
-      <header className="max-w-4xl mx-auto mb-12 text-center">
-        <motion.h1 
+    <div className="min-h-screen bg-[#FDFCF0] text-[#4A4543] p-6 font-sans">
+      <header className="text-center mb-8">
+        <motion.h1
           initial={{ opacity: 0, y: -20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-4xl font-bold text-[#5D7E5D] mb-2 flex justify-center items-center gap-2"
+          className="text-3xl font-bold text-[#5D7E5D]"
         >
-          <Leaf className="w-8 h-8" /> 단어 쑥쑥 (Word Growth)
+          단어 쑥쑥 번역기
         </motion.h1>
-        <p className="text-[#8C857E]">나만의 지혜가 열매 맺는 정원</p>
+        <p className="text-[#8C857E]">한국어 ↔ 영어/일본어/중국어</p>
       </header>
 
-      <main className="max-w-4xl mx-auto">
-        {/* 입력 섹션 */}
-        <div className="flex gap-2 mb-8 bg-white p-2 rounded-2xl shadow-sm border border-[#E8E4D9]">
-          <input 
-            type="text" 
+      <main className="max-w-2xl mx-auto space-y-6">
+        {/* 입력 */}
+        <div className="flex gap-2">
+          <input
+            type="text"
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
-            placeholder="심고 싶은 단어를 입력하세요..."
-            className="flex-1 bg-transparent border-none focus:ring-0 px-4 py-2"
+            placeholder="번역할 단어나 문장을 입력하세요..."
+            className="flex-1 px-4 py-2 border rounded-lg"
           />
-          <button 
-            onClick={handleAddWord}
+          <button
+            onClick={handleTranslate}
             disabled={isLoading}
-            className="bg-[#5D7E5D] text-white px-6 py-2 rounded-xl hover:bg-[#4A664A] transition-colors flex items-center gap-2"
+            className="bg-[#5D7E5D] text-white px-6 py-2 rounded-lg hover:bg-[#4A664A] flex items-center gap-2"
           >
-            {isLoading ? "분석 중..." : <><Plus className="w-4 h-4" /> 심기</>}
+            {isLoading ? "번역 중..." : <><Plus className="w-4 h-4" /> 번역</>}
           </button>
         </div>
 
-        {/* 탭 메뉴 */}
-        <div className="flex gap-4 mb-6 border-b border-[#E8E4D9]">
-          <button 
-            onClick={() => setActiveTab('garden')}
-            className={`pb-2 px-4 ${activeTab === 'garden' ? 'border-b-2 border-[#5D7E5D] text-[#5D7E5D] font-bold' : 'text-[#8C857E]'}`}
+        {/* 방향 선택 */}
+        <div className="flex gap-4">
+          <select
+            value={direction}
+            onChange={(e) => setDirection(e.target.value)}
+            className="px-4 py-2 border rounded-lg"
           >
-            단어 정원
-          </button>
-          <button 
-            onClick={() => setActiveTab('list')}
-            className={`pb-2 px-4 ${activeTab === 'list' ? 'border-b-2 border-[#5D7E5D] text-[#5D7E5D] font-bold' : 'text-[#8C857E]'}`}
-          >
-            단어장
-          </button>
+            <option value="ko-en">한국어 → 영어</option>
+            <option value="en-ko">영어 → 한국어</option>
+            <option value="ko-ja">한국어 → 일본어</option>
+            <option value="ja-ko">일본어 → 한국어</option>
+            <option value="ko-zh">한국어 → 중국어</option>
+            <option value="zh-ko">중국어 → 한국어</option>
+          </select>
         </div>
 
-        {/* 콘텐츠 영역 */}
-        <AnimatePresence mode="wait">
-          {activeTab === 'garden' ? (
-            <motion.div 
-              key="garden"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="grid grid-cols-2 md:grid-cols-4 gap-6"
-            >
-              {words.map((word) => (
-                <div key={word.id} className="bg-white p-6 rounded-3xl shadow-sm border border-[#E8E4D9] text-center relative group">
-                  <div className="mb-4 h-24 flex items-end justify-center">
-                    {/* 성장 단계별 아이콘/애니메이션 */}
-                    <PlantIcon level={word.level} />
-                  </div>
-                  <h3 className="font-bold text-lg mb-1">{word.text}</h3>
-                  <p className="text-sm text-[#8C857E] mb-4">Level {word.level + 1}</p>
-                  <button 
-                    onClick={() => evolveWord(word.id)}
-                    className="text-xs bg-[#F3F7F3] text-[#5D7E5D] py-1 px-3 rounded-full hover:bg-[#E7F0E7]"
-                  >
-                    물주기 (복습)
-                  </button>
-                </div>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div 
-              key="list"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              className="space-y-4"
-            >
-              {words.map((word) => (
-                <div key={word.id} className="bg-white p-5 rounded-2xl border border-[#E8E4D9] flex justify-between items-center">
-                  <div>
-                    <h3 className="font-bold text-xl flex items-center gap-2">
-                      {word.text} <span className="text-sm font-normal text-[#8C857E]">{word.pronunciation}</span>
-                    </h3>
-                    <p className="text-[#5D7E5D] font-medium">{word.meaning}</p>
-                    <p className="text-sm text-[#8C857E] mt-1 italic">"{word.example}"</p>
-                  </div>
-                  <button onClick={() => deleteWord(word.id)} className="text-[#D98E8E] hover:text-[#C47575] p-2">
-                    <Trash2 className="w-5 h-5" />
-                  </button>
-                </div>
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* 결과 */}
+        {result && (
+          <div className="bg-white p-4 rounded-lg shadow">
+            <h2 className="font-bold mb-2">번역 결과</h2>
+            <p lang={result.lang} className="text-[#5D7E5D] text-lg">
+              {result.text}
+            </p>
+          </div>
+        )}
       </main>
     </div>
-  );
-}
-
-// --- 성장 단계별 컴포넌트 ---
-function PlantIcon({ level }: { level: number }) {
-  const stages = [
-    { icon: <div className="w-4 h-4 bg-[#8C857E] rounded-full" />, label: '씨앗' },
-    { icon: <Sprout className="w-8 h-8 text-[#A3C9A8]" />, label: '새싹' },
-    { icon: <Leaf className="w-10 h-10 text-[#7FB685]" />, label: '잎새' },
-    { icon: <Sparkles className="w-12 h-12 text-[#5D7E5D]" />, label: '꽃봉오리' },
-    { icon: <div className="text-3xl">🌸</div>, label: '꽃' },
-    { icon: <div className="text-4xl">🍎</div>, label: '열매' }
-  ];
-
-  return (
-    <motion.div 
-      initial={{ scale: 0.5 }}
-      animate={{ scale: 1 }}
-      className="flex flex-col items-center gap-2"
-    >
-      {stages[level].icon}
-      <span className="text-[10px] text-[#C1BCB6]">{stages[level].label}</span>
-    </motion.div>
   );
 }
